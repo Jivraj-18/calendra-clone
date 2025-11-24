@@ -1,0 +1,115 @@
+config:
+  target: http://localhost:5000
+  phases:
+    - duration: 60
+      arrivalRate: 5
+      name: "Warm up"
+    - duration: 120
+      arrivalRate: 10
+      name: "Ramp up load"
+    - duration: 300
+      arrivalRate: 20
+      name: "Sustained load"
+  defaults:
+    headers:
+      Content-Type: "application/json"
+      Origin: "http://localhost:3000"
+
+scenarios:
+  - name: "Health Check"
+    weight: 10
+    flow:
+      - get:
+          url: "/api/health"
+          capture:
+            - json: "$.status"
+              as: "healthStatus"
+          expect:
+            - statusCode: 200
+            - contentType: json
+
+  - name: "Get Events"
+    weight: 30
+    flow:
+      - get:
+          url: "/api/events"
+          expect:
+            - statusCode: 200
+            - contentType: json
+
+  - name: "Create Event"
+    weight: 25
+    flow:
+      - post:
+          url: "/api/events"
+          json:
+            title: "Load Test Event {{ $randomString() }}"
+            description: "Generated during load testing"
+            start: "{{ $isoTimestamp() }}"
+            end: "{{ $isoTimestamp('+1h') }}"
+            allDay: false
+            color: "{{ $pick('#4285F4', '#E91E63', '#0F9D58', '#9C27B0') }}"
+            location: "Test Location"
+          capture:
+            - json: "$.id"
+              as: "eventId"
+          expect:
+            - statusCode: 201
+            - contentType: json
+
+  - name: "Get Specific Event"
+    weight: 20
+    flow:
+      - post:
+          url: "/api/events"
+          json:
+            title: "Event for Retrieval {{ $randomString() }}"
+            start: "{{ $isoTimestamp() }}"
+            end: "{{ $isoTimestamp('+1h') }}"
+            allDay: false
+          capture:
+            - json: "$.id"
+              as: "createdEventId"
+      - get:
+          url: "/api/events/{{ createdEventId }}"
+          expect:
+            - statusCode: 200
+            - contentType: json
+
+  - name: "Update Event"
+    weight: 10
+    flow:
+      - post:
+          url: "/api/events"
+          json:
+            title: "Event to Update {{ $randomString() }}"
+            start: "{{ $isoTimestamp() }}"
+            end: "{{ $isoTimestamp('+1h') }}"
+            allDay: false
+          capture:
+            - json: "$.id"
+              as: "updateEventId"
+      - put:
+          url: "/api/events/{{ updateEventId }}"
+          json:
+            title: "Updated Event {{ $randomString() }}"
+            color: "#FF5722"
+          expect:
+            - statusCode: 200
+            - contentType: json
+
+  - name: "Date Range Query"
+    weight: 5
+    flow:
+      - get:
+          url: "/api/events?startDate={{ $isoTimestamp() }}&endDate={{ $isoTimestamp('+7d') }}"
+          expect:
+            - statusCode: 200
+            - contentType: json
+
+plugins:
+  expect: {}
+
+engines:
+  http:
+    timeout: 30

@@ -1,0 +1,83 @@
+#!/bin/bash
+
+# Pre-push hook to run integration tests before pushing
+# To enable: git config core.hooksPath .githooks
+
+set -e
+
+echo "🚀 Running pre-push checks..."
+
+protected_branch='main'
+current_branch=$(git rev-parse --abbrev-ref HEAD)
+
+# Check if pushing to protected branch
+if [ "$current_branch" = "$protected_branch" ]; then
+    echo "🔒 Pushing to protected branch '$protected_branch', running full test suite..."
+    
+    # Start backend server for integration tests
+    if [ -d "backend" ]; then
+        echo "🌐 Starting backend server..."
+        cd backend
+        
+        # Generate Prisma client and push schema
+        npx prisma generate
+        npx prisma db push
+        
+        # Start server in background
+        npm run dev &
+        SERVER_PID=$!
+        cd ..
+        
+        # Wait for server to start
+        echo "⏳ Waiting for server to start..."
+        timeout 30 bash -c 'until curl -s http://localhost:5000/api/health; do sleep 1; done' || {
+            echo "❌ Server failed to start"
+            kill $SERVER_PID 2>/dev/null || true
+            exit 1
+        }
+        
+        # Run integration tests
+        echo "🧪 Running integration tests..."
+        cd tests/backend
+        npm run test:integration || {
+            echo "❌ Integration tests failed"
+            kill $SERVER_PID 2>/dev/null || true
+            exit 1
+        }
+        cd ../..
+        
+        # Clean up
+        kill $SERVER_PID 2>/dev/null || true
+        echo "✅ Integration tests passed!"
+    fi
+    
+    # Run load tests for main branch
+    echo "⚡ Running performance tests..."
+    cd tests/backend
+    npm run test:load || {
+        echo "⚠️  Performance tests failed, but allowing push"
+        echo "Please check performance impact"
+    }
+    cd ../..
+fi
+
+# Check for TODO/FIXME comments in staged files
+echo "📋 Checking for TODO/FIXME comments..."
+todo_count=$(git diff --cached --name-only | xargs grep -l "TODO\|FIXME" 2>/dev/null | wc -l || echo 0)
+
+if [ "$todo_count" -gt 5 ]; then
+    echo "⚠️  High number of TODO/FIXME comments ($todo_count files)"
+    echo "Consider addressing some before pushing to main"
+fi
+
+# Check test coverage (if available)
+if [ -f "tests/backend/coverage/lcov.info" ]; then
+    coverage_percent=$(grep -o "LF:[0-9]*" tests/backend/coverage/lcov.info | awk -F: '{sum += $2} END {print sum}')
+    if [ "$coverage_percent" -lt 80 ]; then
+        echo "⚠️  Test coverage is below 80% ($coverage_percent%)"
+        echo "Consider adding more tests"
+    fi
+fi
+
+echo "✅ Pre-push checks completed!"
+echo "🎯 Pushing to $current_branch..."

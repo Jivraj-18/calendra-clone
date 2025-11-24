@@ -1,0 +1,125 @@
+#!/bin/bash
+
+# Pre-commit hook to run tests and linting before allowing commits
+# To enable: git config core.hooksPath .githooks
+
+set -e
+
+echo "🔍 Running pre-commit checks..."
+
+# Check if we're in the correct directory
+if [ ! -f "package.json" ] && [ ! -d "backend" ]; then
+    echo "❌ Not in project root directory"
+    exit 1
+fi
+
+# Function to check if directory has changes
+has_changes() {
+    local dir=$1
+    git diff --cached --name-only | grep -q "^$dir/" || git diff --cached --name-only | grep -q "^$dir$"
+}
+
+# Backend checks
+if has_changes "backend" || has_changes "tests/backend"; then
+    echo "📦 Backend changes detected, running checks..."
+    
+    # Check if backend dependencies are installed
+    if [ -d "backend/node_modules" ]; then
+        echo "  ✓ Backend dependencies found"
+    else
+        echo "  ⚠️  Installing backend dependencies..."
+        cd backend && npm ci && cd ..
+    fi
+    
+    # Check if test dependencies are installed
+    if [ -d "tests/backend/node_modules" ]; then
+        echo "  ✓ Test dependencies found"
+    else
+        echo "  ⚠️  Installing test dependencies..."
+        cd tests/backend && npm ci && cd ../..
+    fi
+    
+    # Run linting
+    echo "  🔍 Running ESLint..."
+    cd tests/backend
+    npm run lint
+    cd ../..
+    
+    # Run unit tests
+    echo "  🧪 Running unit tests..."
+    cd tests/backend
+    npm run test:unit
+    cd ../..
+    
+    # Check for common issues in backend code
+    echo "  🔒 Checking for security issues..."
+    if grep -r "console.log\|console.error" backend/*.js backend/*.ts 2>/dev/null; then
+        echo "  ⚠️  Found console.log statements. Consider using proper logging."
+    fi
+    
+    echo "  ✅ Backend checks passed!"
+fi
+
+# Frontend checks
+if has_changes "frontend"; then
+    echo "🎨 Frontend changes detected, running checks..."
+    
+    # Check if frontend dependencies are installed
+    if [ -d "frontend/node_modules" ]; then
+        echo "  ✓ Frontend dependencies found"
+    else
+        echo "  ⚠️  Installing frontend dependencies..."
+        cd frontend && npm ci && cd ..
+    fi
+    
+    # Run linting
+    echo "  🔍 Running Next.js lint..."
+    cd frontend
+    npm run lint
+    cd ..
+    
+    # Check if build passes
+    echo "  🏗️  Testing build..."
+    cd frontend
+    npm run build
+    cd ..
+    
+    echo "  ✅ Frontend checks passed!"
+fi
+
+# Check commit message format
+commit_regex='^(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .{1,50}'
+
+# Read the commit message
+commit_message=$(cat "$1" 2>/dev/null || echo "")
+
+if [ -n "$commit_message" ] && ! echo "$commit_message" | grep -qE "$commit_regex"; then
+    echo "❌ Invalid commit message format!"
+    echo "Format: type(scope): description"
+    echo "Types: feat, fix, docs, style, refactor, test, chore"
+    echo "Example: feat(calendar): add drag and drop functionality"
+    exit 1
+fi
+
+# Check for large files
+echo "📏 Checking for large files..."
+large_files=$(git diff --cached --name-only | xargs -I {} sh -c 'if [ -f "{}" ]; then echo "$(stat -f%z "{}" 2>/dev/null || stat -c%s "{}" 2>/dev/null || echo 0) {}"; fi' | awk '$1 > 1048576 {print $2}')
+
+if [ -n "$large_files" ]; then
+    echo "❌ Large files detected (>1MB):"
+    echo "$large_files"
+    echo "Consider using Git LFS for large files."
+    exit 1
+fi
+
+# Check for sensitive information
+echo "🔒 Scanning for sensitive information..."
+sensitive_patterns="password|secret|key|token|credential"
+if git diff --cached | grep -iE "$sensitive_patterns" | grep -v "# Example" | grep -q "+"; then
+    echo "❌ Potential sensitive information detected!"
+    echo "Please review your changes for passwords, secrets, or tokens."
+    exit 1
+fi
+
+echo "✅ All pre-commit checks passed!"
+echo "📝 Commit message: $commit_message"

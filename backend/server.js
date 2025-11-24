@@ -28,7 +28,28 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+// JSON parsing with error handling
+app.use(express.json({
+  verify: (req, res, buf, encoding) => {
+    try {
+      JSON.parse(buf);
+    } catch (e) {
+      res.status(400).json({ error: 'Invalid JSON in request body' });
+      throw new Error('Invalid JSON');
+    }
+  }
+}));
+
+// JSON parsing error handler
+app.use((error, req, res, next) => {
+  if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
+    return res.status(400).json({ error: 'Invalid JSON in request body' });
+  }
+  if (error.message === 'Invalid JSON') {
+    return; // Already handled in verify function
+  }
+  next();
+});
 
 // Helper function to validate event data
 const validateEventData = (eventData) => {
