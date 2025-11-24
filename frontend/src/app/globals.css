@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #__next {
+    height: 100%;
+  }
+  
+  body {
+    font-family: 'Google Sans', 'Roboto', sans-serif;
+    @apply text-gray-900 bg-white;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-google-blue text-white px-4 py-2 rounded-md font-medium hover:bg-blue-600 transition-colors duration-200;
+  }
+  
+  .btn-secondary {
+    @apply bg-white text-gray-700 border border-gray-300 px-4 py-2 rounded-md font-medium hover:bg-gray-50 transition-colors duration-200;
+  }
+  
+  .calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
+    background-color: #e8eaed;
+  }
+  
+  .calendar-cell {
+    background-color: white;
+    min-height: 120px;
+    position: relative;
+    @apply p-1;
+  }
+  
+  .calendar-cell.other-month {
+    @apply bg-gray-50 text-gray-400;
+  }
+  
+  .calendar-cell.today {
+    @apply bg-blue-50;
+  }
+  
+  .calendar-event {
+    @apply text-white text-xs rounded px-1 py-0.5 mb-1 cursor-pointer truncate;
+    background-color: var(--event-color, #4285F4);
+  }
+  
+  .calendar-event:hover {
+    @apply shadow-md;
+  }
+  
+  .time-slot {
+    height: 48px;
+    border-bottom: 1px solid #e8eaed;
+    position: relative;
+  }
+  
+  .time-slot.hour {
+    border-bottom: 2px solid #dadce0;
+  }
+  
+  .sidebar-nav {
+    @apply bg-white border-r border-gray-200 w-64 flex-shrink-0;
+  }
+  
+  .dropdown-menu {
+    @apply absolute z-50 mt-1 bg-white border border-gray-200 rounded-lg shadow-google min-w-0;
+  }
+  
+  .dropdown-item {
+    @apply px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer first:rounded-t-lg last:rounded-b-lg;
+  }
+}

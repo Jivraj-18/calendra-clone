@@ -1,0 +1,51 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  start       DateTime
+  end         DateTime
+  allDay      Boolean  @default(false)
+  color       String   @default("#4285F4")
+  location    String?
+  
+  // Recurrence support
+  recurrenceRule String? // RRULE for recurring events
+  recurrenceId   String? // For handling exceptions in recurring events
+  parentId       String? // Reference to parent event for recurring instances
+  
+  // Additional Google Calendar features
+  visibility     String   @default("public") // public, private
+  status         String   @default("confirmed") // confirmed, tentative, cancelled
+  transparency   String   @default("opaque") // opaque, transparent (busy/free)
+  
+  // Reminders and notifications
+  reminders      String?  // JSON string of reminder settings
+  
+  // Guest management
+  attendees      String?  // JSON string of attendees
+  guestsCanModify Boolean @default(false)
+  guestsCanInviteOthers Boolean @default(true)
+  guestsCanSeeOtherGuests Boolean @default(true)
+  
+  // Metadata
+  creator        String?  // Creator email/id
+  organizer      String?  // Organizer email/id
+  htmlLink       String?  // Link to event in calendar
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("events")
+}
